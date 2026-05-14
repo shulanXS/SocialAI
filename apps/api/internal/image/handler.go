@@ -1,7 +1,9 @@
 package image
 
 import (
+	"context"
 	"errors"
+	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v4"
@@ -60,12 +62,14 @@ func (h *Handler) List(c echo.Context) error {
 	page, _ := strconv.Atoi(c.QueryParam("page"))
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
 	sort := c.QueryParam("sort")
+	order := c.QueryParam("order")
 	search := c.QueryParam("search")
 
 	result, err := h.svc.List(c.Request().Context(), ListRequest{
 		Page:   page,
 		Limit:  limit,
 		Sort:   sort,
+		Order:  order,
 		Search: search,
 	})
 	if err != nil {
@@ -99,6 +103,22 @@ func (h *Handler) Delete(c echo.Context) error {
 	}
 
 	return response.Send(c, response.OK(map[string]string{"message": "image deleted"}))
+}
+
+// CheckOwnership returns the owner ID and public status of an image by filename.
+func (h *Handler) CheckOwnership(ctx context.Context, filename string) (ownerID string, isPublic bool, err error) {
+	return h.svc.CheckOwnership(ctx, filename)
+}
+
+// ServeFile serves a file from the upload directory.
+func ServeFile(uploadDir string) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		filename := c.Param("*")
+		if filename == "" {
+			return c.JSON(http.StatusBadRequest, map[string]string{"message": "filename required"})
+		}
+		return c.File(uploadDir + "/" + filename)
+	}
 }
 
 func (h *Handler) mapError(c echo.Context, err error) error {

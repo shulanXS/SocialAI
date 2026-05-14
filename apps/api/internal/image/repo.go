@@ -58,6 +58,14 @@ func (r *Repo) IncrementViewCount(ctx context.Context, id string) error {
 	return r.Q.IncrementViewCount(ctx, pgtype.UUID{Bytes: uid, Valid: true})
 }
 
+func (r *Repo) GetOwnershipByFilename(ctx context.Context, filename string) (ownerID string, isPublic bool, err error) {
+	row, err := r.Q.GetImageOwnershipByFilename(ctx, filename)
+	if err != nil {
+		return "", false, err
+	}
+	return uuid.UUID(row.UserID.Bytes).String(), row.IsPublic, nil
+}
+
 func (r *Repo) Delete(ctx context.Context, id, userID string) error {
 	uid, err := uuid.Parse(id)
 	if err != nil {

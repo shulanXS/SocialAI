@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,20 +12,19 @@ import (
 	"github.com/socialai/api/internal/response"
 )
 
+var passwordRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+
 // Handler handles HTTP requests for authentication.
 type Handler struct {
-	svc *Service
+	svc         *Service
+	cookieSecure bool
 }
 
 // NewHandler creates a new auth handler.
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *Service, baseURL string) *Handler {
+	secure := strings.HasPrefix(baseURL, "https://")
+	return &Handler{svc: svc, cookieSecure: secure}
 }
-
-const (
-	cookiePath   = "/"
-	cookieSecure = false // set to true in production with HTTPS
-)
 
 func (h *Handler) Register(c echo.Context) error {
 	var req RegisterRequest
@@ -41,6 +41,9 @@ func (h *Handler) Register(c echo.Context) error {
 	}
 	if len(req.Password) < 8 {
 		return response.Send(c, response.BadRequest("password must be at least 8 characters"))
+	}
+	if !passwordRegex.MatchString(req.Password) {
+		return response.Send(c, response.BadRequest("password must contain only alphanumeric characters"))
 	}
 
 	tokens, err := h.svc.Register(c.Request().Context(), req)
@@ -95,7 +98,9 @@ func (h *Handler) Logout(c echo.Context) error {
 
 	refreshToken := GetCookieRefresh(c)
 	if refreshToken != "" {
-		_ = h.svc.Logout(c.Request().Context(), userID, refreshToken)
+		if err := h.svc.Logout(c.Request().Context(), userID, refreshToken); err != nil {
+			return response.Send(c, response.InternalError("failed to revoke session"))
+		}
 	}
 
 	h.clearCookies(c)
@@ -122,18 +127,18 @@ func (h *Handler) setCookies(c echo.Context, accessToken, refreshToken string, m
 	c.SetCookie(&http.Cookie{
 		Name:     cookieAccess,
 		Value:    accessToken,
-		Path:     cookiePath,
+		Path:     "/",
 		HttpOnly: true,
-		Secure:   cookieSecure,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:  maxAge,
 	})
 	c.SetCookie(&http.Cookie{
 		Name:     cookieRefresh,
 		Value:    refreshToken,
-		Path:     cookiePath,
+		Path:     "/",
 		HttpOnly: true,
-		Secure:   cookieSecure,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:  maxAge,
 	})
@@ -143,9 +148,9 @@ func (h *Handler) clearCookies(c echo.Context) {
 	c.SetCookie(&http.Cookie{
 		Name:     cookieAccess,
 		Value:    "",
-		Path:     cookiePath,
+		Path:     "/",
 		HttpOnly: true,
-		Secure:   cookieSecure,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:  -1,
 		Expires:  time.Unix(0, 0),
@@ -153,9 +158,9 @@ func (h *Handler) clearCookies(c echo.Context) {
 	c.SetCookie(&http.Cookie{
 		Name:     cookieRefresh,
 		Value:    "",
-		Path:     cookiePath,
+		Path:     "/",
 		HttpOnly: true,
-		Secure:   cookieSecure,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:  -1,
 		Expires:  time.Unix(0, 0),

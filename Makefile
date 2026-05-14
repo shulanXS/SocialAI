@@ -4,30 +4,30 @@ help: ## Show available commands
 
 # === Database ===
 db-up: ## Start PostgreSQL and Redis
-	docker compose -f infra/docker/docker-compose.yml up -d
+	docker compose up -d
 
 db-down: ## Stop and remove containers
-	docker compose -f infra/docker/docker-compose.yml down -v
+	docker compose down -v
 
 db-reset: db-down db-up ## Reset databases (destroy data)
 
 # === Migration ===
 migrate-up: ## Run pending migrations
-	cd apps/api && go run -mod=mod github.com/rubenv/sql-migrate/sql-migrate up
+	pnpm --filter=api migrate:up
 
 migrate-down: ## Rollback last migration
-	cd apps/api && go run -mod=mod github.com/rubenv/sql-migrate/sql-migrate down
+	pnpm --filter=api migrate:down
 
 # === Code Generation ===
 sqlc: ## Generate DB code from SQL queries
-	cd apps/api && sqlc generate
+	pnpm --filter=api sqlc
 
 # === Development ===
 dev-api: ## Start Go backend with hot-reload
-	cd apps/api && air
+	pnpm --filter=api dev
 
 dev-web: ## Start Next.js frontend
-	cd apps/web && pnpm dev
+	pnpm --filter=web dev
 
 dev: db-up migrate-up ## Start full stack (DB + migrations)
 	@echo "Run 'make dev-api' and 'make dev-web' in separate terminals."
@@ -47,7 +47,7 @@ install: ## Install all dependencies
 
 # === Lint & Format ===
 fmt: ## Format code
-	cd apps/web && pnpm format
+	pnpm --filter=web format
 	cd apps/api && go fmt ./...
 
 lint: ## Lint code

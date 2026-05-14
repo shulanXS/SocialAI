@@ -1,12 +1,14 @@
 package middleware
 
 import (
+	"time"
+
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
 
-func TimeoutMiddleware(timeout int) echo.MiddlewareFunc {
+func TimeoutMiddleware(timeout time.Duration) echo.MiddlewareFunc {
 	return middleware.TimeoutWithConfig(middleware.TimeoutConfig{
-		Timeout: 0, // set to 0 to disable, or specify duration like 30 * time.Second
+		Timeout: timeout,
 	})
 }

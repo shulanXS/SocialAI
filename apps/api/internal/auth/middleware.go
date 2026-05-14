@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v4"
+
+	"github.com/socialai/api/internal/response"
 )
 
 const (
@@ -94,7 +96,7 @@ func RequireAuth() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if GetUserID(c) == "" {
-				return c.JSON(401, map[string]string{"message": "authentication required"})
+				return response.Send(c, response.Unauthorized("authentication required"))
 			}
 			return next(c)
 		}

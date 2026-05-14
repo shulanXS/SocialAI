@@ -22,19 +22,24 @@ import (
 	"github.com/socialai/api/internal/middleware"
 )
 
-// Load .env file from current directory (for air dev server)
-var _ = func() error {
+func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println("warning: no .env file found, using environment variables")
 	}
-	return nil
-}()
 
-func main() {
 	cfg := config.Load()
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("failed to parse database URL: %v", err)
+	}
+	poolConfig.MaxConns = 20
+	poolConfig.MinConns = 2
+	poolConfig.MaxConnLifetime = 30 * time.Minute
+	poolConfig.MaxConnIdleTime = 10 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
@@ -57,7 +62,7 @@ func main() {
 	authRepo := auth.NewRepo(q)
 	authCache := auth.NewCache(rdb)
 	authSvc := auth.NewService(&cfg, authRepo, authCache)
-	authHandler := auth.NewHandler(authSvc)
+	authHandler := auth.NewHandler(authSvc, cfg.BaseURL)
 
 	imgStorage, err := image.NewStorage(&cfg)
 	if err != nil {
@@ -78,10 +83,6 @@ func main() {
 
 	authMw := auth.AuthMiddleware(authSvc)
 
-	if rdb != nil {
-		e.Use(middleware.DefaultIPLimiter(rdb, 5, time.Minute))
-	}
-
 	api := e.Group("/api/v1")
 
 	api.GET("/health", func(c echo.Context) error {
@@ -92,24 +93,41 @@ func main() {
 		}
 		if err := rdb.Ping(c.Request().Context()).Err(); err != nil {
 			status["redis"] = "error"
+			return c.JSON(http.StatusServiceUnavailable, status)
 		}
 		return c.JSON(http.StatusOK, status)
 	})
 
 	authGroup := api.Group("/auth")
-	authGroup.POST("/register", authHandler.Register)
-	authGroup.POST("/login", authHandler.Login)
+
+	registerHandler := authHandler.Register
+	loginHandler := authHandler.Login
+	if rdb != nil {
+		registerHandler = middleware.DefaultIPLimiter(rdb, 3, time.Minute)(authHandler.Register)
+		loginHandler = middleware.DefaultIPLimiter(rdb, 2, time.Minute)(authHandler.Login)
+	}
+	authGroup.POST("/register", registerHandler)
+	authGroup.POST("/login", loginHandler)
 	authGroup.POST("/refresh", authHandler.Refresh)
 	authGroup.POST("/logout", authHandler.Logout, authMw, auth.RequireAuth())
 	authGroup.POST("/logout/all", authHandler.LogoutAll, authMw, auth.RequireAuth())
 
 	imgGroup := api.Group("/images")
-	imgGroup.GET("", imgHandler.List)
+
+	listHandler := imgHandler.List
+	if rdb != nil {
+		listHandler = middleware.DefaultIPLimiter(rdb, 100, time.Minute)(imgHandler.List)
+	}
+	imgGroup.GET("", listHandler)
 	imgGroup.GET("/:id", imgHandler.GetByID)
 	imgGroup.POST("", imgHandler.Upload, authMw, auth.RequireAuth())
 	imgGroup.DELETE("/:id", imgHandler.Delete, authMw, auth.RequireAuth())
 
-	e.Static("/uploads", cfg.UploadDir)
+	// Serve uploaded files with privacy protection
+	upload := e.Group("/uploads")
+	upload.Use(authMw)
+	upload.Use(middleware.PrivacyMiddleware(imgHandler))
+	upload.GET("/*", image.ServeFile(cfg.UploadDir))
 
 	go func() {
 		addr := ":" + cfg.Port

@@ -50,7 +50,7 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (*TokenResp
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 
-	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username)
+	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username, user.Email, user.CreatedAt.Time)
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (*TokenResponse, error) {
@@ -66,7 +66,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*TokenResp
 		return nil, ErrInvalidCredentials
 	}
 
-	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username)
+	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username, user.Email, user.CreatedAt.Time)
 }
 
 func (s *Service) RefreshToken(ctx context.Context, refreshToken string) (*TokenResponse, error) {
@@ -160,13 +160,13 @@ type refreshClaims struct {
 	jwt.RegisteredClaims
 }
 
-func (s *Service) generateTokens(ctx context.Context, userID, username string) (*TokenResponse, error) {
+func (s *Service) generateTokens(ctx context.Context, userID, username, email string, createdAt time.Time) (*TokenResponse, error) {
 	accessToken, err := s.generateAccessToken(userID, username)
 	if err != nil {
 		return nil, fmt.Errorf("generate access token: %w", err)
 	}
 
-	refreshToken := s.generateRefreshToken(userID, username)
+	refreshToken, err := s.generateRefreshToken(userID, username)
 	if err != nil {
 		return nil, fmt.Errorf("generate refresh token: %w", err)
 	}
@@ -175,23 +175,15 @@ func (s *Service) generateTokens(ctx context.Context, userID, username string) (
 		return nil, fmt.Errorf("store refresh token: %w", err)
 	}
 
-	user, err := s.Repo.GetUserByID(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("get user: %w", err)
-	}
-	if user == nil {
-		return nil, ErrUserNotFound
-	}
-
 	return &TokenResponse{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresIn:   int(s.Cfg.AccessTokenTTL.Seconds()),
 		User: UserInfo{
-			ID:        uuid.UUID(user.ID.Bytes).String(),
-			Username:  user.Username,
-			Email:     user.Email,
-			CreatedAt: user.CreatedAt.Time,
+			ID:        userID,
+			Username:  username,
+			Email:     email,
+			CreatedAt: createdAt,
 		},
 	}, nil
 }
@@ -217,7 +209,7 @@ func (s *Service) generateAccessToken(userID, username string) (string, error) {
 	return token.SignedString([]byte(s.Cfg.JWTSecret))
 }
 
-func (s *Service) generateRefreshToken(userID, username string) string {
+func (s *Service) generateRefreshToken(userID, username string) (string, error) {
 	now := time.Now()
 	id := uuid.NewString()
 	claims := refreshClaims{
@@ -232,8 +224,11 @@ func (s *Service) generateRefreshToken(userID, username string) string {
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, _ := token.SignedString([]byte(s.Cfg.JWTSecret))
-	return signed
+	signed, err := token.SignedString([]byte(s.Cfg.JWTSecret))
+	if err != nil {
+		return "", fmt.Errorf("sign refresh token: %w", err)
+	}
+	return signed, nil
 }
 
 func (s *Service) parseAccessToken(tokenString string) (*accessClaimsPublic, error) {

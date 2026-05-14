@@ -18,9 +18,9 @@ JOIN users u ON i.user_id = u.id
 WHERE i.is_public = true
   AND (@search = '' OR @search IS NULL OR i.title ILIKE '%' || @search || '%')
 ORDER BY
-  CASE WHEN @sortcol = 'created_at' THEN i.created_at END DESC,
-  CASE WHEN @sortcol = 'view_count' THEN i.view_count END DESC,
-  i.created_at DESC
+  CASE WHEN @sortcol = 'created_at' THEN i.created_at ELSE NULL END DESC,
+  CASE WHEN @sortcol = 'view_count' THEN i.view_count ELSE NULL END DESC,
+  i.id DESC
 LIMIT @row_limit OFFSET @row_offset;
 
 
@@ -38,3 +38,6 @@ DELETE FROM images WHERE id = @id AND user_id = @user_id;
 
 -- name: ImageExistsByID :one
 SELECT EXISTS(SELECT 1 FROM images WHERE id = @id);
+
+-- name: GetImageOwnershipByFilename :one
+SELECT user_id, is_public FROM images WHERE filename = @filename;
