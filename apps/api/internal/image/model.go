@@ -19,6 +19,7 @@ type Image struct {
 	ViewCount    int       `json:"view_count"`
 	IsPublic     bool      `json:"is_public"`
 	CreatedAt    time.Time `json:"created_at"`
+	URL          string    `json:"url,omitempty"`
 }
 
 // ImageDetail is the full image response with URL.

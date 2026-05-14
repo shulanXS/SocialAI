@@ -139,6 +139,10 @@ func (s *Service) List(ctx context.Context, req ListRequest) (*ListResponse, err
 		images = append(images, dbListRowToImage(row))
 	}
 
+	for i := range images {
+		images[i].URL = s.Storage.GetURL(images[i].Filename)
+	}
+
 	totalPages := int(math.Ceil(float64(total) / float64(req.Limit)))
 	return &ListResponse{
 		Images:     images,

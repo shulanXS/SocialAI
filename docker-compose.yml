@@ -19,12 +19,13 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: redis-server --requirepass 7689
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/var/lib/redis/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a 7689 ping"]
       interval: 5s
       timeout: 5s
       retries: 5

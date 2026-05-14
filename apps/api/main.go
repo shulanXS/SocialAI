@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/redis/go-redis/v9"
@@ -20,6 +21,14 @@ import (
 	"github.com/socialai/api/internal/image"
 	"github.com/socialai/api/internal/middleware"
 )
+
+// Load .env file from current directory (for air dev server)
+var _ = func() error {
+	if err := godotenv.Load(); err != nil {
+		log.Println("warning: no .env file found, using environment variables")
+	}
+	return nil
+}()
 
 func main() {
 	cfg := config.Load()
@@ -59,11 +68,13 @@ func main() {
 
 	e := echo.New()
 	e.HideBanner = true
-
 	e.Use(echomiddleware.Logger())
 	e.Use(echomiddleware.Recover())
 	e.Use(middleware.CORSMiddleware(cfg.AllowedOrigins))
 	e.Use(middleware.RequestIDMiddleware())
+
+	// Allow large uploads (100MB max)
+	e.Use(echomiddleware.BodyLimit("100M"))
 
 	authMw := auth.AuthMiddleware(authSvc)
 
