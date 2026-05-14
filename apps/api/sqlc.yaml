@@ -1,0 +1,15 @@
+version: "2"
+servers:
+  - engine: postgresql
+    uri: "${DATABASE_URL}"
+sql:
+  - engine: postgresql
+    queries: queries
+    schema: migrations
+    gen:
+      go:
+        package: "db"
+        out: internal/repository/db
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_exact_table_names: false

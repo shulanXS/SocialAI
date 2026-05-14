@@ -1,0 +1,47 @@
+root_dir = "."
+tmp_dir = "tmp"
+target_dir = "."
+
+[build]
+  args_bin = []
+  bin = "./bin/api"
+  cmd = "go build -o ./bin/api ./main.go"
+  delay = 1000
+  exclude_dir = ["assets", "tmp", "vendor", "web/node_modules"]
+  exclude_file = []
+  exclude_regex = ["_test.go"]
+  exclude_unchanged = false
+  follow_symlink = false
+  full_bin = ""
+  include_dir = []
+  include_ext = ["go", "tpl", "tmpl", "html"]
+  include_file = []
+  kill_delay = "2s"
+  log = "build-errors.log"
+  poll = false
+  poll_interval = 0
+  rerun = false
+  rerun_delay = 500
+  send_interrupt = false
+  stop_on_error = true
+
+[color]
+  app = ""
+  build = "yellow"
+  main = "magenta"
+  runner = "green"
+  watcher = ""
+
+[log]
+  main_only = false
+  time = false
+
+[misc]
+  clean_on_exit = false
+
+[run]
+  args = []
+  env_file = "../.env"
+  env_vars = []
+  log = false
+  restart = true

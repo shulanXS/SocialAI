@@ -1,0 +1,28 @@
+{
+  "name": "socialai",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm --parallel -r build",
+    "lint": "pnpm -r lint",
+    "format": "pnpm -r format",
+    "dev:web": "pnpm --filter=web dev",
+    "dev:api": "pnpm --filter=api dev",
+    "db:up": "docker compose -f docker-compose.yml up -d",
+    "db:down": "docker compose -f docker-compose.yml down -v",
+    "migrate:up": "pnpm --filter=api migrate:up",
+    "migrate:down": "pnpm --filter=api migrate:down",
+    "sqlc": "pnpm --filter=api sqlc",
+    "build:web": "pnpm --filter=web build",
+    "build:api": "pnpm --filter=api build"
+  },
+  "packageManager": "pnpm@9.1.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

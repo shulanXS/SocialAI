@@ -1,0 +1,31 @@
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+bin
+.next
+out
+.turbo
+
+# Generated code
+apps/api/internal/repository/db/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Uploads and temp files
+uploads
+*.log
+.DS_Store
+
+# IDE
+.idea/
+*.swp
+*.swo
+
+# Cursor agent data
+.cursor/

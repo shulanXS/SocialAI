@@ -1,0 +1,5 @@
+development:
+  dialect: postgres
+  datasource: postgres://socialai:socialai_dev@localhost:5432/socialai?sslmode=disable
+  dir: migrations
+  table: gorp_migrations
