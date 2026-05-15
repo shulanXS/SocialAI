@@ -5,7 +5,7 @@ const nextConfig = {
       {
         protocol: "http",
         hostname: "localhost",
-        port: "8081",
+        port: "9081",
         pathname: "/uploads/**",
       },
     ],

@@ -1,21 +1,14 @@
 import type { Result } from "@socialai/shared";
-import { API_PATHS } from "@socialai/shared";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8081/api/v1";
-
-export interface ApiClientConfig {
-  baseURL: string;
-}
+import { API_CONFIG } from "./config";
 
 export class ApiClient {
-  constructor(private config: ApiClientConfig) {}
+  constructor(private config: { baseURL: string }) {}
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const headers: Record<string, string> = {
       ...(init?.headers as Record<string, string> || {}),
     };
 
-    // Don't set Content-Type for FormData
     if (!(init?.body instanceof FormData)) {
       headers["Content-Type"] = "application/json";
     }
@@ -26,7 +19,6 @@ export class ApiClient {
       credentials: "include",
     });
 
-    // Auto-refresh on 401
     if (res.status === 401) {
       const refreshRes = await fetch(`${this.config.baseURL}/auth/refresh`, {
         method: "POST",
@@ -34,7 +26,6 @@ export class ApiClient {
       });
 
       if (refreshRes.ok) {
-        // Retry original request
         res = await fetch(`${this.config.baseURL}${path}`, {
           ...init,
           headers,
@@ -74,4 +65,4 @@ export class ApiClient {
   }
 }
 
-export const api = new ApiClient({ baseURL: API_BASE });
+export const api = new ApiClient({ baseURL: API_CONFIG.base });

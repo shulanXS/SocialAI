@@ -2,15 +2,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { Result } from "@socialai/shared";
 import type { ImageListRes, ImageDetailRes, ImageListReq } from "@socialai/shared";
-import type { Image as ImageType } from "@socialai/shared";
-
-interface ListResponse {
-  images: ImageType[];
-  total: number;
-  page: number;
-  limit: number;
-  total_pages: number;
-}
 
 export function useImages(params: ImageListReq = {}) {
   const { page = 1, limit = 20, sort = "created_at", search = "" } = params;
@@ -23,7 +14,7 @@ export function useImages(params: ImageListReq = {}) {
       q.set("limit", String(limit));
       if (sort) q.set("sort", sort);
       if (search) q.set("search", search);
-      return api.get<Result<ListResponse>>(`/images?${q.toString()}`);
+      return api.get<Result<ImageListRes>>(`/images?${q.toString()}`);
     },
     select: (res) => res.data!,
   });
@@ -55,18 +46,6 @@ export function useImageUpload() {
       formData.append("is_public", String(payload.is_public ?? true));
       return api.postFormData<Result<ImageDetailRes>>("/images", formData);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["images"] });
-    },
-  });
-}
-
-export function useImageDelete() {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) =>
-      api.delete<Result<{ message: string }>>(`/images/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["images"] });
     },

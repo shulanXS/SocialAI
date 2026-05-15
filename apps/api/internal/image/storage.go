@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -15,113 +13,73 @@ import (
 	"github.com/socialai/api/internal/config"
 )
 
-const maxFileSize = 10 << 20 // 10 MB
+// ─── Image Type Constants ──────────────────────────────────────────────────────
 
-var allowedContentTypes = map[string]bool{
+const MaxFileSize = 10 << 20 // 10 MB
+
+var AllowedContentTypes = map[string]bool{
 	"image/jpeg": true,
 	"image/png":  true,
 	"image/gif":  true,
 	"image/webp": true,
 }
 
-// Storage handles file storage operations (Local, S3, MinIO).
+var ExtByContentType = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/gif":  ".gif",
+	"image/webp": ".webp",
+}
+
+// ─── Storage ───────────────────────────────────────────────────────────────────
+
 type Storage struct {
 	cfg   *config.Config
 	local *localOps
-	s3    *s3Ops
-	minio *minioOps
 }
 
-// NewStorage creates a new storage instance based on STORAGE_TYPE config.
 func NewStorage(cfg *config.Config) (*Storage, error) {
-	s := &Storage{cfg: cfg}
-
-	switch cfg.StorageType {
-	case "local":
-		if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
-			return nil, fmt.Errorf("create upload dir: %w", err)
-		}
-		s.local = &localOps{baseDir: cfg.UploadDir}
-	case "s3":
-		s3c, err := newS3Client(cfg)
-		if err != nil {
-			return nil, fmt.Errorf("create s3 client: %w", err)
-		}
-		s.s3 = s3c
-	case "minio":
-		mc, err := newMinIOClient(cfg)
-		if err != nil {
-			return nil, fmt.Errorf("create minio client: %w", err)
-		}
-		s.minio = mc
-	default:
-		if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
-			return nil, fmt.Errorf("create upload dir: %w", err)
-		}
-		s.local = &localOps{baseDir: cfg.UploadDir}
+	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
+		return nil, fmt.Errorf("create upload dir: %w", err)
 	}
-
-	return s, nil
+	return &Storage{
+		cfg:   cfg,
+		local: &localOps{baseDir: cfg.UploadDir},
+	}, nil
 }
 
-// Save saves a file and returns the filename.
-func (s *Storage) Save(r io.Reader, filename string, size int64, contentType string) (string, error) {
-	if size > maxFileSize {
-		return "", fmt.Errorf("file exceeds %d bytes", maxFileSize)
+func (s *Storage) Save(r io.Reader, filename string, size int64) (string, error) {
+	if size > MaxFileSize {
+		return "", fmt.Errorf("file exceeds %d bytes", MaxFileSize)
 	}
-
-	switch {
-	case s.local != nil:
-		return s.local.save(r, filename)
-	case s.s3 != nil:
-		return s.s3.save(r, filename, size, contentType)
-	case s.minio != nil:
-		return s.minio.save(r, filename, size, contentType)
-	default:
-		return "", fmt.Errorf("no storage configured")
-	}
+	return s.local.save(r, filename)
 }
 
-// Delete removes a file.
 func (s *Storage) Delete(filename string) error {
-	clean := filepath.Clean(filepath.Base(filename))
-	if clean == "" || strings.Contains(filename, "..") {
-		return fmt.Errorf("invalid filename")
+	if err := validateFilename(filename); err != nil {
+		return err
 	}
-
-	switch {
-	case s.local != nil:
-		return s.local.delete(clean)
-	case s.s3 != nil:
-		return s.s3.delete(clean)
-	case s.minio != nil:
-		return s.minio.delete(clean)
-	default:
-		return fmt.Errorf("no storage configured")
-	}
+	return s.local.delete(filename)
 }
 
-// GetURL returns the public URL for a file.
 func (s *Storage) GetURL(filename string) string {
-	switch {
-	case s.local != nil:
-		return s.cfg.BaseURL + "/uploads/" + filename
-	case s.s3 != nil:
-		return s.s3.getURL(filename)
-	case s.minio != nil:
-		return s.minio.getURL(filename)
-	default:
-		return ""
-	}
+	return s.cfg.BaseURL + "/uploads/" + filename
 }
 
-// GenerateFilename creates a safe unique filename with a defensive userID prefix.
 func GenerateFilename(userID, ext string) string {
 	prefix := userID
 	if len(prefix) < 8 {
 		prefix = "anon"
 	}
 	return fmt.Sprintf("%s_%s.%s", prefix[:8], uuid.NewString(), strings.TrimPrefix(ext, "."))
+}
+
+func validateFilename(filename string) error {
+	clean := filepath.Clean(filepath.Base(filename))
+	if clean == "" || strings.Contains(filename, "..") {
+		return fmt.Errorf("invalid filename")
+	}
+	return nil
 }
 
 // ─── Local Storage ─────────────────────────────────────────────────────────────
@@ -154,66 +112,6 @@ func (o *localOps) delete(filename string) error {
 	return os.Remove(clean)
 }
 
-// ─── S3 Storage ────────────────────────────────────────────────────────────────
-
-type s3Ops struct {
-	bucket   string
-	endpoint string
-	region   string
-}
-
-func newS3Client(cfg *config.Config) (*s3Ops, error) {
-	return &s3Ops{
-		bucket:   os.Getenv("S3_BUCKET"),
-		endpoint: os.Getenv("S3_ENDPOINT"),
-		region:   os.Getenv("S3_REGION"),
-	}, nil
-}
-
-func (o *s3Ops) save(r io.Reader, filename string, size int64, contentType string) (string, error) {
-	_, _, _ = r, size, contentType
-	// TODO: implement S3 upload with aws-sdk-go-v2
-	return filename, nil
-}
-
-func (o *s3Ops) delete(filename string) error {
-	// TODO: implement S3 delete
-	return nil
-}
-
-func (o *s3Ops) getURL(filename string) string {
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", o.bucket, o.region, filename)
-}
-
-// ─── MinIO Storage ─────────────────────────────────────────────────────────────
-
-type minioOps struct {
-	endpoint string
-	bucket   string
-}
-
-func newMinIOClient(cfg *config.Config) (*minioOps, error) {
-	return &minioOps{
-		endpoint: os.Getenv("MINIO_ENDPOINT"),
-		bucket:   os.Getenv("MINIO_BUCKET"),
-	}, nil
-}
-
-func (o *minioOps) save(r io.Reader, filename string, size int64, contentType string) (string, error) {
-	_, _, _ = r, size, contentType
-	// TODO: implement MinIO upload with minio-go
-	return filename, nil
-}
-
-func (o *minioOps) delete(filename string) error {
-	// TODO: implement MinIO delete
-	return nil
-}
-
-func (o *minioOps) getURL(filename string) string {
-	return fmt.Sprintf("%s/%s/%s", o.endpoint, o.bucket, filename)
-}
-
 // ─── Magic Bytes Validation ────────────────────────────────────────────────────
 
 func detectMagicBytes(data []byte) string {
@@ -231,7 +129,6 @@ func detectMagicBytes(data []byte) string {
 	return ""
 }
 
-// ValidateFileContent reads a file header and validates magic bytes match content type.
 func ValidateFileContent(data []byte, contentType string) error {
 	if len(data) < 12 {
 		return fmt.Errorf("file too small")
@@ -245,11 +142,4 @@ func ValidateFileContent(data []byte, contentType string) error {
 		return fmt.Errorf("content type mismatch: expected %s, got %s", contentType, detected)
 	}
 	return nil
-}
-
-// ParseFileHeader extracts content type and extension from a multipart file header.
-func ParseFileHeader(header *multipart.FileHeader) (contentType, ext string) {
-	contentType = header.Header.Get("Content-Type")
-	ext = strings.ToLower(path.Ext(header.Filename))
-	return
 }

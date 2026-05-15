@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/socialai/api/internal"
 	"github.com/socialai/api/internal/config"
 )
 
@@ -50,7 +51,7 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (*TokenResp
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 
-	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username, user.Email, user.CreatedAt.Time)
+	return s.generateTokens(ctx, internal.UID(user.ID), user.Username, user.Email, user.CreatedAt.Time)
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (*TokenResponse, error) {
@@ -66,7 +67,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*TokenResp
 		return nil, ErrInvalidCredentials
 	}
 
-	return s.generateTokens(ctx, uuid.UUID(user.ID.Bytes).String(), user.Username, user.Email, user.CreatedAt.Time)
+	return s.generateTokens(ctx, internal.UID(user.ID), user.Username, user.Email, user.CreatedAt.Time)
 }
 
 func (s *Service) RefreshToken(ctx context.Context, refreshToken string) (*TokenResponse, error) {
@@ -91,17 +92,32 @@ func (s *Service) RefreshToken(ctx context.Context, refreshToken string) (*Token
 		return nil, ErrUserNotFound
 	}
 
+	// Revoke old refresh token
+	if err := s.Cache.RevokeRefreshToken(ctx, claims.UserID, refreshToken); err != nil {
+		return nil, fmt.Errorf("revoke old token: %w", err)
+	}
+
+	// Generate new access token
 	accessToken, err := s.generateAccessToken(claims.UserID, claims.Username)
 	if err != nil {
 		return nil, fmt.Errorf("generate access token: %w", err)
 	}
 
+	// Generate and store new refresh token
+	newRefreshToken, err := s.generateRefreshToken(claims.UserID, claims.Username)
+	if err != nil {
+		return nil, fmt.Errorf("generate refresh token: %w", err)
+	}
+	if err := s.Cache.AddRefreshTokenToFamily(ctx, claims.UserID, newRefreshToken, s.Cfg.RefreshTokenTTL); err != nil {
+		return nil, fmt.Errorf("store new refresh token: %w", err)
+	}
+
 	return &TokenResponse{
 		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
+		RefreshToken: newRefreshToken,
 		ExpiresIn:   int(s.Cfg.AccessTokenTTL.Seconds()),
 		User: UserInfo{
-			ID:        uuid.UUID(user.ID.Bytes).String(),
+			ID:        internal.UID(user.ID),
 			Username:  user.Username,
 			Email:     user.Email,
 			CreatedAt: user.CreatedAt.Time,

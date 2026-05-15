@@ -12,7 +12,11 @@ import (
 	"github.com/socialai/api/internal/response"
 )
 
-var passwordRegex = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+var passwordRegex = regexp.MustCompile(`^[a-zA-Z0-9\p{P}]+$`)
+
+func emailRegex() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+}
 
 // Handler handles HTTP requests for authentication.
 type Handler struct {
@@ -39,11 +43,17 @@ func (h *Handler) Register(c echo.Context) error {
 	if req.Email == "" || req.Username == "" || req.Password == "" {
 		return response.Send(c, response.BadRequest("email, username and password are required"))
 	}
+	if l := len(req.Username); l < 3 || l > 50 {
+		return response.Send(c, response.BadRequest("username must be between 3 and 50 characters"))
+	}
+	if !emailRegex().MatchString(req.Email) {
+		return response.Send(c, response.BadRequest("invalid email format"))
+	}
 	if len(req.Password) < 8 {
 		return response.Send(c, response.BadRequest("password must be at least 8 characters"))
 	}
 	if !passwordRegex.MatchString(req.Password) {
-		return response.Send(c, response.BadRequest("password must contain only alphanumeric characters"))
+		return response.Send(c, response.BadRequest("password contains invalid characters"))
 	}
 
 	tokens, err := h.svc.Register(c.Request().Context(), req)
@@ -123,48 +133,26 @@ func (h *Handler) LogoutAll(c echo.Context) error {
 
 // ─── Cookie Helpers ───────────────────────────────────────────────────────────
 
+func cookieBase(path string, secure bool) *http.Cookie {
+	return &http.Cookie{Path: path, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode}
+}
+
 func (h *Handler) setCookies(c echo.Context, accessToken, refreshToken string, maxAge int) {
-	c.SetCookie(&http.Cookie{
-		Name:     cookieAccess,
-		Value:    accessToken,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:  maxAge,
-	})
-	c.SetCookie(&http.Cookie{
-		Name:     cookieRefresh,
-		Value:    refreshToken,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:  maxAge,
-	})
+	ac := cookieBase("/", h.cookieSecure)
+	ac.Name, ac.Value, ac.MaxAge = CookieAccess, accessToken, maxAge
+	rc := cookieBase("/", h.cookieSecure)
+	rc.Name, rc.Value, rc.MaxAge = CookieRefresh, refreshToken, maxAge
+	c.SetCookie(ac)
+	c.SetCookie(rc)
 }
 
 func (h *Handler) clearCookies(c echo.Context) {
-	c.SetCookie(&http.Cookie{
-		Name:     cookieAccess,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:  -1,
-		Expires:  time.Unix(0, 0),
-	})
-	c.SetCookie(&http.Cookie{
-		Name:     cookieRefresh,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:  -1,
-		Expires:  time.Unix(0, 0),
-	})
+	ac := cookieBase("/", h.cookieSecure)
+	ac.Name, ac.MaxAge, ac.Expires = CookieAccess, -1, time.Unix(0, 0)
+	rc := cookieBase("/", h.cookieSecure)
+	rc.Name, rc.MaxAge, rc.Expires = CookieRefresh, -1, time.Unix(0, 0)
+	c.SetCookie(ac)
+	c.SetCookie(rc)
 }
 
 // ─── Error Mapping ───────────────────────────────────────────────────────────

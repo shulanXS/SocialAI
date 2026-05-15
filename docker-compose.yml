@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: socialai
       POSTGRES_USER: socialai
-      POSTGRES_PASSWORD: socialai_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-socialai_dev}
     ports:
       - "5432:5432"
     volumes:
@@ -19,13 +19,13 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: redis-server --requirepass 7689
+    command: redis-server --requirepass ${REDIS_PASSWORD:-7689}
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/var/lib/redis/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a 7689 ping"]
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-7689} ping"]
       interval: 5s
       timeout: 5s
       retries: 5

@@ -8,9 +8,3 @@ export const ALLOWED_IMAGE_TYPES = [
   "image/gif",
   "image/webp",
 ];
-
-export const DEFAULT_SORT_FIELD = "created_at";
-export const DEFAULT_SORT_ORDER = "desc" as const;
-
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
-export const API_UPLOADS_URL = `${API_BASE.replace("/api/v1", "")}/uploads`;

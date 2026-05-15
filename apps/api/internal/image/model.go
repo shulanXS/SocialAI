@@ -4,7 +4,6 @@ import (
 	"time"
 )
 
-// Image represents an uploaded image record.
 type Image struct {
 	ID           string    `json:"id"`
 	UserID       string    `json:"user_id,omitempty"`
@@ -22,13 +21,11 @@ type Image struct {
 	URL          string    `json:"url,omitempty"`
 }
 
-// ImageDetail is the full image response with URL.
 type ImageDetail struct {
 	Image
 	URL string `json:"url"`
 }
 
-// ListResponse is the paginated image list response.
 type ListResponse struct {
 	Images     []Image `json:"images"`
 	Total     int64   `json:"total"`
@@ -37,7 +34,6 @@ type ListResponse struct {
 	TotalPages int    `json:"total_pages"`
 }
 
-// ListRequest is the DTO for image listing.
 type ListRequest struct {
 	Page   int    `query:"page"`
 	Limit  int    `query:"limit"`

@@ -2,11 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/auth.store";
 import type { Result } from "@socialai/shared";
 import type { TokenResponse, UserLoginInput, UserRegisterInput } from "@socialai/shared";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8081/api/v1";
+import { API_CONFIG } from "@/lib/config";
 
 async function postJSON<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_CONFIG.base}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -20,7 +19,7 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function postEmpty<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_CONFIG.base}${path}`, {
     method: "POST",
     credentials: "include",
   });

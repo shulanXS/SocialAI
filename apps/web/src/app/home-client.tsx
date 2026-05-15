@@ -3,13 +3,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ImageGrid } from "@/components/image-card";
-import { SearchBar } from "@/components/search-bar";
+import { SearchBar, DEFAULT_SORT } from "@/components/search-bar";
 import { Pagination } from "@/components/pagination";
 import { useImages } from "@/hooks/use-images";
 import { IMAGE_PAGE_SIZE } from "@/lib/constants";
 import type { SortField } from "@socialai/shared";
-
-const DEFAULT_SORT: SortField = "created_at";
 
 export default function HomePageClient() {
   const router = useRouter();

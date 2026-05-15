@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/socialai/api/internal"
 	"github.com/socialai/api/internal/repository/db"
 )
 
@@ -28,18 +29,14 @@ func NewService(q *db.Queries, storage *Storage) *Service {
 	}
 }
 
-// CheckOwnership returns the owner user ID and public status of an image by filename.
 func (s *Service) CheckOwnership(ctx context.Context, filename string) (ownerID string, isPublic bool, err error) {
 	return s.Repo.GetOwnershipByFilename(ctx, filename)
 }
 
 func (s *Service) Upload(ctx context.Context, userID, username string, fileHeader *multipart.FileHeader, title, description string, isPublic bool) (*ImageDetail, error) {
 	contentType := fileHeader.Header.Get("Content-Type")
-	if !allowedContentTypes[contentType] {
+	if !AllowedContentTypes[contentType] {
 		return nil, ErrInvalidFileType
-	}
-	if fileHeader.Size > 10<<20 {
-		return nil, ErrFileTooLarge
 	}
 
 	src, err := fileHeader.Open()
@@ -48,7 +45,6 @@ func (s *Service) Upload(ctx context.Context, userID, username string, fileHeade
 	}
 	defer src.Close()
 
-	// Read header bytes for magic validation, then stream the rest to storage
 	headerBuf := make([]byte, 12)
 	n, err := src.Read(headerBuf)
 	if err != nil && err != io.EOF {
@@ -58,9 +54,9 @@ func (s *Service) Upload(ctx context.Context, userID, username string, fileHeade
 		return nil, fmt.Errorf("file validation: %w", err)
 	}
 
-	storedFilename := GenerateFilename(userID, getExt(contentType))
+	ext := ExtByContentType[contentType]
+	storedFilename := GenerateFilename(userID, ext)
 
-	// Stream: write header bytes back first, then pipe remaining body
 	pipeReader, pipeWriter := io.Pipe()
 	var saveErr error
 	go func() {
@@ -74,7 +70,7 @@ func (s *Service) Upload(ctx context.Context, userID, username string, fileHeade
 		}
 	}()
 
-	if _, err := s.Storage.Save(pipeReader, storedFilename, fileHeader.Size, contentType); err != nil {
+	if _, err := s.Storage.Save(pipeReader, storedFilename, fileHeader.Size); err != nil {
 		return nil, fmt.Errorf("save file: %w", err)
 	}
 	if saveErr != nil {
@@ -99,7 +95,7 @@ func (s *Service) Upload(ctx context.Context, userID, username string, fileHeade
 	}
 
 	return &ImageDetail{
-		Image: dbImageToImage(img),
+		Image: dbRowToImage(img),
 		URL:   s.Storage.GetURL(storedFilename),
 	}, nil
 }
@@ -113,7 +109,7 @@ func (s *Service) GetByID(ctx context.Context, id, requesterID string) (*ImageDe
 		return nil, ErrImageNotFound
 	}
 
-	if !row.IsPublic && requesterID != uuid.UUID(row.UserID.Bytes).String() {
+	if !row.IsPublic && requesterID != internal.UID(row.UserID) {
 		return nil, ErrNotAuthorized
 	}
 
@@ -162,7 +158,7 @@ func (s *Service) List(ctx context.Context, req ListRequest) (*ListResponse, err
 
 	images := make([]Image, 0, len(rows))
 	for _, row := range rows {
-		images = append(images, dbListRowToImage(row))
+		images = append(images, dbRowToImage(row))
 	}
 
 	for i := range images {
@@ -193,7 +189,7 @@ func (s *Service) Delete(ctx context.Context, id, requesterID string) error {
 	if row == nil {
 		return ErrImageNotFound
 	}
-	if uuid.UUID(row.UserID.Bytes).String() != requesterID {
+	if internal.UID(row.UserID) != requesterID {
 		return ErrNotAuthorized
 	}
 
@@ -210,20 +206,6 @@ func (s *Service) Delete(ctx context.Context, id, requesterID string) error {
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
-func getExt(contentType string) string {
-	switch contentType {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	case "image/gif":
-		return ".gif"
-	case "image/webp":
-		return ".webp"
-	}
-	return ""
-}
-
 func escapeLikeWildcards(s string) string {
 	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, "%", "\\%")
@@ -238,81 +220,56 @@ func toPgText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: true}
 }
 
-func dbImageToImage(img *db.Image) Image {
-	return imageFromRow(
-		uuid.UUID(img.ID.Bytes).String(),
-		uuid.UUID(img.UserID.Bytes).String(),
-		"",
-		img.Title,
-		descOrEmpty(img.Description),
-		img.Filename,
-		img.OriginalName,
-		img.FilePath,
-		img.FileSize,
-		img.ContentType,
-		int(img.ViewCount),
-		img.IsPublic,
-		img.CreatedAt.Time,
-	)
-}
-
-func dbRowToImage(row *db.GetImageByIDRow) Image {
-	return imageFromRow(
-		uuid.UUID(row.ID.Bytes).String(),
-		uuid.UUID(row.UserID.Bytes).String(),
-		row.Username,
-		row.Title,
-		descOrEmpty(row.Description),
-		row.Filename,
-		row.OriginalName,
-		row.FilePath,
-		row.FileSize,
-		row.ContentType,
-		int(row.ViewCount),
-		row.IsPublic,
-		row.CreatedAt.Time,
-	)
-}
-
-func dbListRowToImage(row db.ListImagesRow) Image {
-	return imageFromRow(
-		uuid.UUID(row.ID.Bytes).String(),
-		uuid.UUID(row.UserID.Bytes).String(),
-		row.Username,
-		row.Title,
-		descOrEmpty(row.Description),
-		row.Filename,
-		row.OriginalName,
-		row.FilePath,
-		row.FileSize,
-		row.ContentType,
-		int(row.ViewCount),
-		row.IsPublic,
-		row.CreatedAt.Time,
-	)
-}
-
-func descOrEmpty(t pgtype.Text) string {
-	if t.Valid {
-		return t.String
+func dbRowToImage(row any) Image {
+	switch r := row.(type) {
+	case *db.Image:
+		return Image{
+			ID:           internal.UID(r.ID),
+			UserID:       internal.UID(r.UserID),
+			Username:     "",
+			Title:        r.Title,
+			Description:  internal.DescOrEmpty(r.Description),
+			Filename:     r.Filename,
+			OriginalName: r.OriginalName,
+			FilePath:     r.FilePath,
+			FileSize:     r.FileSize,
+			ContentType:  r.ContentType,
+			ViewCount:    int(r.ViewCount),
+			IsPublic:    r.IsPublic,
+			CreatedAt:    r.CreatedAt.Time,
+		}
+	case *db.GetImageByIDRow:
+		return Image{
+			ID:           internal.UID(r.ID),
+			UserID:       internal.UID(r.UserID),
+			Username:     r.Username,
+			Title:        r.Title,
+			Description:  internal.DescOrEmpty(r.Description),
+			Filename:     r.Filename,
+			OriginalName: r.OriginalName,
+			FilePath:     r.FilePath,
+			FileSize:     r.FileSize,
+			ContentType:  r.ContentType,
+			ViewCount:    int(r.ViewCount),
+			IsPublic:    r.IsPublic,
+			CreatedAt:    r.CreatedAt.Time,
+		}
+	case db.ListImagesRow:
+		return Image{
+			ID:           internal.UID(r.ID),
+			UserID:       internal.UID(r.UserID),
+			Username:     r.Username,
+			Title:        r.Title,
+			Description:  internal.DescOrEmpty(r.Description),
+			Filename:     r.Filename,
+			OriginalName: r.OriginalName,
+			FilePath:     r.FilePath,
+			FileSize:     r.FileSize,
+			ContentType:  r.ContentType,
+			ViewCount:    int(r.ViewCount),
+			IsPublic:    r.IsPublic,
+			CreatedAt:    r.CreatedAt.Time,
+		}
 	}
-	return ""
-}
-
-func imageFromRow(id, userID, username, title, description, filename, originalName, filePath string, fileSize int64, contentType string, viewCount int, isPublic bool, createdAt time.Time) Image {
-	return Image{
-		ID:           id,
-		UserID:       userID,
-		Username:     username,
-		Title:        title,
-		Description:  description,
-		Filename:     filename,
-		OriginalName: originalName,
-		FilePath:     filePath,
-		FileSize:     fileSize,
-		ContentType:  contentType,
-		ViewCount:    viewCount,
-		IsPublic:    isPublic,
-		CreatedAt:    createdAt,
-	}
+	return Image{}
 }

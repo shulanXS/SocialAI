@@ -15,9 +15,6 @@ const (
 	UsernameKey = "username"
 	// ClaimsKey is the context key for the full JWT claims.
 	ClaimsKey = "claims"
-
-	cookieAccess  = "access_token"
-	cookieRefresh = "refresh_token"
 )
 
 // GetUserID extracts the user ID from the Echo context.
@@ -42,7 +39,7 @@ func GetUsername(c echo.Context) string {
 
 // GetCookieAccess reads the access token from cookie.
 func GetCookieAccess(c echo.Context) string {
-	if cookie, err := c.Cookie(cookieAccess); err == nil {
+	if cookie, err := c.Cookie(CookieAccess); err == nil {
 		return cookie.Value
 	}
 	return ""
@@ -50,7 +47,7 @@ func GetCookieAccess(c echo.Context) string {
 
 // GetCookieRefresh reads the refresh token from cookie.
 func GetCookieRefresh(c echo.Context) string {
-	if cookie, err := c.Cookie(cookieRefresh); err == nil {
+	if cookie, err := c.Cookie(CookieRefresh); err == nil {
 		return cookie.Value
 	}
 	return ""

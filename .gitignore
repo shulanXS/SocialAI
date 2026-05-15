@@ -8,6 +8,10 @@ bin
 out
 .turbo
 
+# API build artifacts
+apps/api/tmp/
+apps/api/bin/
+
 # Generated code
 apps/api/internal/repository/db/
 
@@ -16,6 +20,7 @@ apps/api/internal/repository/db/
 .env.local
 .env.*.local
 !.env.example
+dbconfig.yml
 
 # Uploads and temp files
 uploads

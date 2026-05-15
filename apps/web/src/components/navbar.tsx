@@ -9,7 +9,6 @@ import { Upload, LogOut } from "lucide-react";
 
 export function Navbar() {
   const user = useAuthStore((s) => s.user);
-  const clearUser = useAuthStore((s) => s.clearUser);
   const { logout } = useAuth();
   const [mounted, setMounted] = useState(false);
 
@@ -27,14 +26,6 @@ export function Navbar() {
       </nav>
     );
   }
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } finally {
-      clearUser();
-    }
-  };
 
   return (
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -55,7 +46,7 @@ export function Navbar() {
                   Upload
                 </Link>
               </Button>
-              <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
+              <Button variant="ghost" size="icon" onClick={() => logout()} title="Logout">
                 <LogOut className="h-4 w-4" />
               </Button>
             </>

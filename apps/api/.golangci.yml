@@ -15,6 +15,9 @@ linters:
     - misspell
     - unconvert
     - prealloc
+    - gosec
+    - gocritic
+    - nakedret
 
 issues:
   exclude-use-default: false
@@ -27,3 +30,6 @@ linters-settings:
   errcheck:
     check-type-assertions: true
     check-blank: true
+  gosec:
+    excludes:
+      - G104 # Suppresses unhandled err check for io.Copy (used in controlled contexts)

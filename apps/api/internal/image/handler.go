@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 
@@ -12,12 +14,10 @@ import (
 	"github.com/socialai/api/internal/response"
 )
 
-// Handler handles HTTP requests for image operations.
 type Handler struct {
 	svc *Service
 }
 
-// NewHandler creates a new image handler.
 func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
@@ -59,8 +59,14 @@ func (h *Handler) Upload(c echo.Context) error {
 }
 
 func (h *Handler) List(c echo.Context) error {
-	page, _ := strconv.Atoi(c.QueryParam("page"))
-	limit, _ := strconv.Atoi(c.QueryParam("limit"))
+	page, err := strconv.Atoi(c.QueryParam("page"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+	limit, err := strconv.Atoi(c.QueryParam("limit"))
+	if err != nil || limit < 1 || limit > 100 {
+		limit = 20
+	}
 	sort := c.QueryParam("sort")
 	order := c.QueryParam("order")
 	search := c.QueryParam("search")
@@ -105,19 +111,21 @@ func (h *Handler) Delete(c echo.Context) error {
 	return response.Send(c, response.OK(map[string]string{"message": "image deleted"}))
 }
 
-// CheckOwnership returns the owner ID and public status of an image by filename.
 func (h *Handler) CheckOwnership(ctx context.Context, filename string) (ownerID string, isPublic bool, err error) {
 	return h.svc.CheckOwnership(ctx, filename)
 }
 
-// ServeFile serves a file from the upload directory.
 func ServeFile(uploadDir string) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		filename := c.Param("*")
 		if filename == "" {
 			return c.JSON(http.StatusBadRequest, map[string]string{"message": "filename required"})
 		}
-		return c.File(uploadDir + "/" + filename)
+		clean := filepath.Clean(filepath.Base(filename))
+		if clean == "" || strings.HasPrefix(clean, ".") || strings.Contains(filename, "..") {
+			return c.JSON(http.StatusForbidden, map[string]string{"message": "access denied"})
+		}
+		return c.File(uploadDir + "/" + clean)
 	}
 }
 
@@ -129,8 +137,6 @@ func (h *Handler) mapError(c echo.Context, err error) error {
 		return response.Send(c, response.Forbidden("not authorized to access this image"))
 	case errors.Is(err, ErrInvalidFileType):
 		return response.Send(c, response.BadRequest("invalid file type"))
-	case errors.Is(err, ErrFileTooLarge):
-		return response.Send(c, response.BadRequest("file too large"))
 	default:
 		return response.Send(c, response.InternalError("internal server error"))
 	}

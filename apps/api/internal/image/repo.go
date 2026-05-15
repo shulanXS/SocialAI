@@ -3,11 +3,13 @@ package image
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/google/uuid"
 
+	"github.com/socialai/api/internal"
 	"github.com/socialai/api/internal/repository/db"
 )
 
@@ -30,7 +32,7 @@ func (r *Repo) Create(ctx context.Context, params db.CreateImageParams) (*db.Ima
 func (r *Repo) GetByID(ctx context.Context, id string) (*db.GetImageByIDRow, error) {
 	uid, err := uuid.Parse(id)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("invalid image UUID: %w", err)
 	}
 	row, err := r.Q.GetImageByID(ctx, pgtype.UUID{Bytes: uid, Valid: true})
 	if err != nil {
@@ -63,7 +65,7 @@ func (r *Repo) GetOwnershipByFilename(ctx context.Context, filename string) (own
 	if err != nil {
 		return "", false, err
 	}
-	return uuid.UUID(row.UserID.Bytes).String(), row.IsPublic, nil
+	return internal.UID(row.UserID), row.IsPublic, nil
 }
 
 func (r *Repo) Delete(ctx context.Context, id, userID string) error {

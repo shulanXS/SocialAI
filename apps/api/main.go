@@ -102,14 +102,20 @@ func main() {
 
 	registerHandler := authHandler.Register
 	loginHandler := authHandler.Login
+	refreshHandler := authHandler.Refresh
+	logoutHandler := authHandler.Logout
+	uploadHandler := imgHandler.Upload
 	if rdb != nil {
 		registerHandler = middleware.DefaultIPLimiter(rdb, 3, time.Minute)(authHandler.Register)
 		loginHandler = middleware.DefaultIPLimiter(rdb, 2, time.Minute)(authHandler.Login)
+		refreshHandler = middleware.DefaultIPLimiter(rdb, 10, time.Minute)(authHandler.Refresh)
+		logoutHandler = middleware.DefaultIPLimiter(rdb, 20, time.Minute)(authHandler.Logout)
+		uploadHandler = middleware.DefaultIPLimiter(rdb, 30, time.Minute)(imgHandler.Upload)
 	}
 	authGroup.POST("/register", registerHandler)
 	authGroup.POST("/login", loginHandler)
-	authGroup.POST("/refresh", authHandler.Refresh)
-	authGroup.POST("/logout", authHandler.Logout, authMw, auth.RequireAuth())
+	authGroup.POST("/refresh", refreshHandler)
+	authGroup.POST("/logout", logoutHandler, authMw, auth.RequireAuth())
 	authGroup.POST("/logout/all", authHandler.LogoutAll, authMw, auth.RequireAuth())
 
 	imgGroup := api.Group("/images")
@@ -120,7 +126,7 @@ func main() {
 	}
 	imgGroup.GET("", listHandler)
 	imgGroup.GET("/:id", imgHandler.GetByID)
-	imgGroup.POST("", imgHandler.Upload, authMw, auth.RequireAuth())
+	imgGroup.POST("", uploadHandler, authMw, auth.RequireAuth())
 	imgGroup.DELETE("/:id", imgHandler.Delete, authMw, auth.RequireAuth())
 
 	// Serve uploaded files with privacy protection

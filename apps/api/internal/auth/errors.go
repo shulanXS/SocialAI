@@ -10,5 +10,4 @@ var (
 	ErrTokenExpired      = errors.New("token expired")
 	ErrTokenRevoked      = errors.New("token revoked")
 	ErrTokenInvalid      = errors.New("invalid token")
-	ErrTokenNotFound     = errors.New("token not found")
 )

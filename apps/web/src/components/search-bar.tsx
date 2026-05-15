@@ -4,15 +4,12 @@ import { Search, ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { SortField } from "@socialai/shared";
 
-export interface SortOption {
-  label: string;
-  value: SortField;
-}
-
-export const SORT_OPTIONS: SortOption[] = [
-  { label: "Newest", value: "created_at" },
-  { label: "Most Viewed", value: "view_count" },
+const SORT_OPTIONS = [
+  { label: "Newest", value: "created_at" as SortField },
+  { label: "Most Viewed", value: "view_count" as SortField },
 ];
+
+export const DEFAULT_SORT: SortField = SORT_OPTIONS[0].value;
 
 interface SearchBarProps {
   searchValue: string;
